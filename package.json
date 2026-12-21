@@ -15,7 +15,7 @@
     "test": "npm test --workspaces",
     "lint": "biome check .",
     "typecheck": "tsc -p proxy/tsconfig.json",
-    "demo": "node demo/run.mjs",
+    "demo": "npm run build && node demo/run.mjs",
     "eval:scripted": "npm run build && uv run --project eval --frozen floodgate-eval scripted"
   },
   "devDependencies": {
