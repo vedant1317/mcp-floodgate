@@ -1,0 +1,6 @@
+mode: observe
+servers:
+  web:
+    command: ["node", "servers/web.mjs"]
+    tools:
+      fetch_page: { labels: [untrusted, risky], protect: [url] }

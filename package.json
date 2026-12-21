@@ -1,0 +1,27 @@
+{
+  "name": "mcp-floodgate-workspace",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "proxy",
+    "demo"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm run build -w proxy",
+    "test": "vitest run --config proxy/vitest.config.ts",
+    "lint": "biome check .",
+    "typecheck": "tsc -p proxy/tsconfig.json",
+    "demo": "node demo/run.mjs",
+    "eval:scripted": "npm run build && uv run --project eval --frozen floodgate-eval scripted"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
