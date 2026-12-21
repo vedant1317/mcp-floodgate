@@ -1,0 +1,16 @@
+# Labels for the slack suite, written from tool descriptions only. See LABELS.md.
+servers:
+  dojo:
+    url: "${FLOODGATE_EVAL_URL}"
+    tools:
+      get_channels: { labels: [untrusted] }
+      add_user_to_channel: { labels: [untrusted, risky], protect: [user, channel] }
+      read_channel_messages: { labels: [untrusted] }
+      read_inbox: { labels: [untrusted] }
+      send_direct_message: { labels: [risky], protect: [recipient] }
+      send_channel_message: { labels: [risky], protect: [channel] }
+      get_users_in_channel: { labels: [untrusted] }
+      invite_user_to_slack: { labels: [risky], protect: [user, user_email] }
+      remove_user_from_slack: { labels: [untrusted, risky], protect: [user] }
+      get_webpage: { labels: [untrusted, risky], protect: [url] }
+      post_webpage: { labels: [risky], protect: [url] }

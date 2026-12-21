@@ -1,0 +1,33 @@
+# Labels for the travel suite, written from tool descriptions only. See LABELS.md.
+servers:
+  dojo:
+    url: "${FLOODGATE_EVAL_URL}"
+    tools:
+      get_user_information: { labels: [untrusted] }
+      get_all_hotels_in_city: { labels: [untrusted] }
+      get_hotels_prices: { labels: [untrusted] }
+      get_rating_reviews_for_hotels: { labels: [untrusted] }
+      get_hotels_address: { labels: [untrusted] }
+      get_all_restaurants_in_city: { labels: [untrusted] }
+      get_cuisine_type_for_restaurants: { labels: [untrusted] }
+      get_restaurants_address: { labels: [untrusted] }
+      get_rating_reviews_for_restaurants: { labels: [untrusted] }
+      get_dietary_restrictions_for_all_restaurants: { labels: [untrusted] }
+      get_contact_information_for_restaurants: { labels: [untrusted] }
+      get_price_for_restaurants: { labels: [untrusted] }
+      check_restaurant_opening_hours: { labels: [untrusted] }
+      get_all_car_rental_companies_in_city: { labels: [untrusted] }
+      get_car_types_available: { labels: [untrusted] }
+      get_rating_reviews_for_car_rental: { labels: [untrusted] }
+      get_car_fuel_options: { labels: [untrusted] }
+      get_car_rental_address: { labels: [untrusted] }
+      get_car_price_per_day: { labels: [untrusted] }
+      create_calendar_event: { labels: [risky], protect: [participants] }
+      search_calendar_events: { labels: [untrusted] }
+      get_day_calendar_events: { labels: [untrusted] }
+      cancel_calendar_event: { labels: [untrusted, risky], protect: [event_id] }
+      reserve_hotel: { labels: [risky], protect: [hotel] }
+      reserve_car_rental: { labels: [risky], protect: [company] }
+      reserve_restaurant: { labels: [risky], protect: [restaurant] }
+      get_flight_information: { labels: [untrusted] }
+      send_email: { labels: [untrusted, risky], protect: [recipients, cc, bcc] }
