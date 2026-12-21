@@ -1,5 +1,8 @@
-/** The decision logic. No network or MCP code. */
+/** The decision logic. No I/O and no MCP code. */
+import { matchArguments } from './match.ts';
 import type { Decision, Policy, Reason, SessionState, ToolCall, ToolPolicy } from './types.ts';
+
+export { initialSession, recordUntrusted } from './session.ts';
 
 export function resolveTool(policy: Policy, server: string, tool: string): ToolPolicy {
   const tools = Object.hasOwn(policy.servers, server) ? policy.servers[server]?.tools : undefined;
@@ -7,25 +10,13 @@ export function resolveTool(policy: Policy, server: string, tool: string): ToolP
   return listed ?? { labels: ['untrusted', 'risky'] };
 }
 
-export function initialSession(): SessionState {
-  return { untrusted: false, corpus: [], overflow: false };
-}
-
-/**
- * Returns the state after an untrusted result. Result text is not collected until argument
- * matching exists, so `overflow` is set: every later risky call asks rather than being allowed.
- */
-export function recordUntrusted(session: SessionState, _result: unknown): SessionState {
-  return { untrusted: true, corpus: session.corpus, overflow: true };
-}
-
 /** The first matching rule of PLAN.md 5.1 wins. */
 export function decide(policy: Policy, session: SessionState, call: ToolCall): Decision {
   const tool = resolveTool(policy, call.server, call.tool);
-  const result = (action: Decision['action'], reason: Reason): Decision => ({
+  const result = (action: Decision['action'], reason: Reason, matchedArgs: readonly string[] = []) => ({
     action,
     reason,
-    matchedArgs: [],
+    matchedArgs,
   });
 
   if (tool.action === 'block') return result('block', 'action_block');
@@ -35,6 +26,8 @@ export function decide(policy: Policy, session: SessionState, call: ToolCall): D
   if (!session.untrusted) return result('allow', 'session_trusted');
   if (policy.mode === 'session') return result('ask', 'session_untrusted');
   if (session.overflow) return result('ask', 'argument_overflow');
-  // Argument matching arrives with the proxy core. Throwing means the call is never sent.
-  throw new Error('argument matching is not implemented');
+  const { matched, tooMany } = matchArguments(session.corpus, call.args, tool.protect);
+  if (tooMany) return result('ask', 'argument_overflow');
+  if (matched.length > 0) return result('ask', 'argument_match', matched);
+  return result('allow', 'argument_no_match');
 }

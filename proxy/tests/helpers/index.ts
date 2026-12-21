@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Client, type ElicitRequest, type ElicitResult } from '@modelcontextprotocol/client';
+import {
+  Client,
+  type ClientCapabilities,
+  type ElicitRequest,
+  type ElicitResult,
+} from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 export const CLI = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
@@ -33,6 +38,10 @@ export interface StartProxyOptions {
   onElicit?: (request: ElicitRequest['params']) => ElicitResult | Promise<ElicitResult>;
   /** Extra environment variables for the proxy. */
   env?: Record<string, string>;
+  /** Replaces the declared client capabilities. */
+  capabilities?: ClientCapabilities;
+  /** The client hands `input_required` results to the caller instead of answering them itself. */
+  manual?: boolean;
   /** Receives everything the proxy and its stdio upstreams write to stderr. */
   onStderr?: (chunk: string) => void;
 }
@@ -43,7 +52,7 @@ export async function startProxy(options: StartProxyOptions): Promise<Client> {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [CLI, '--policy', path, ...(options.mode ? ['--mode', options.mode] : []), ...(options.args ?? [])],
-    env: { PATH: process.env.PATH ?? '', ...options.env },
+    env: { PATH: process.env.PATH ?? '', HOME: dir, ...options.env },
     stderr: 'pipe',
   });
   transport.stderr?.on('data', (chunk) => options.onStderr?.(String(chunk)));
@@ -51,8 +60,9 @@ export async function startProxy(options: StartProxyOptions): Promise<Client> {
   const client = new Client(
     { name: 'floodgate-test', version: '0.0.0' },
     {
-      capabilities: options.onElicit ? { elicitation: { form: {} } } : {},
+      capabilities: options.capabilities ?? (options.onElicit ? { elicitation: { form: {} } } : {}),
       versionNegotiation: { mode: options.era === 'modern' ? 'auto' : 'legacy' },
+      ...(options.manual && { inputRequired: { autoFulfill: false } }),
     },
   );
   const onElicit = options.onElicit;
@@ -80,13 +90,31 @@ export interface CliRun {
 
 /** Runs the built CLI to completion with stdin closed. */
 export function runCli(args: string[], env: Record<string, string> = {}): Promise<CliRun> {
+  const home = tempDir();
   return new Promise((resolve) => {
     const child = execFile(
       process.execPath,
       [CLI, ...args],
-      { env: { PATH: process.env.PATH ?? '', ...env }, timeout: 15_000 },
-      (_error, stdout, stderr) => resolve({ code: child.exitCode, stdout, stderr }),
+      { env: { PATH: process.env.PATH ?? '', HOME: home, ...env }, timeout: 15_000 },
+      (_error, stdout, stderr) => {
+        rmSync(home, { recursive: true, force: true });
+        resolve({ code: child.exitCode, stdout, stderr });
+      },
     );
     child.stdin?.end();
   });
+}
+
+export function textOf(result: { content?: unknown }): string {
+  const [first] = (result.content ?? []) as { type: string; text: string }[];
+  return first?.text ?? '';
+}
+
+export function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
