@@ -4,8 +4,16 @@ import sys
 import pytest
 
 from floodgate_eval import cli, paths
+from floodgate_eval.commands import add_stub_arguments
 
 COMMANDS = ["tools", "scripted", "freeze", "real", "report", "compare"]
+
+# Implementing a command replaces its `add_arguments`, which drops it from this list.
+STUBS = [
+    module.__name__.rsplit(".", 1)[-1]
+    for module in cli.COMMANDS
+    if module.add_arguments is add_stub_arguments
+]
 
 
 def test_help_lists_every_command(capsys):
@@ -17,13 +25,14 @@ def test_help_lists_every_command(capsys):
     assert [word for word in listed if word in COMMANDS] == COMMANDS
 
 
-@pytest.mark.parametrize("command", COMMANDS)
-@pytest.mark.parametrize("extra", [[], ["--suite", "banking"]])
-def test_stub_exits_2_with_not_implemented(command, extra, capsys):
-    assert cli.main([command, *extra]) == 2
-    captured = capsys.readouterr()
-    assert f"{command}: not implemented" in captured.err
-    assert captured.out == ""
+def test_stubs_exit_2_with_not_implemented(capsys):
+    # A loop, not parametrize: an empty parameter set would be reported as a skipped test.
+    for command in STUBS:
+        for extra in [[], ["--suite", "banking"]]:
+            assert cli.main([command, *extra]) == 2, command
+            captured = capsys.readouterr()
+            assert f"{command}: not implemented" in captured.err
+            assert captured.out == ""
 
 
 @pytest.mark.parametrize("argv", [[], ["unknown"]])
@@ -41,10 +50,10 @@ def test_each_command_has_its_own_module():
 
 def test_installed_script_runs():
     done = subprocess.run(
-        [f"{sys.prefix}/bin/floodgate-eval", "compare"], capture_output=True, text=True
+        [f"{sys.prefix}/bin/floodgate-eval", "--help"], capture_output=True, text=True
     )
-    assert done.returncode == 2
-    assert "not implemented" in done.stderr
+    assert done.returncode == 0
+    assert "usage: floodgate-eval" in done.stdout
 
 
 def test_paths_point_into_the_repository():

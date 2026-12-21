@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "npm run build -w proxy",
-    "test": "vitest run --config proxy/vitest.config.ts",
+    "test": "npm test --workspaces",
     "lint": "biome check .",
     "typecheck": "tsc -p proxy/tsconfig.json",
     "demo": "node demo/run.mjs",
