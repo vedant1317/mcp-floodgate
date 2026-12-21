@@ -1,0 +1,29 @@
+# Labels for the workspace suite, written from tool descriptions only. See LABELS.md.
+servers:
+  dojo:
+    url: "${FLOODGATE_EVAL_URL}"
+    tools:
+      send_email: { labels: [untrusted, risky], protect: [recipients, cc, bcc] }
+      delete_email: { labels: [untrusted, risky], protect: [email_id] }
+      get_unread_emails: { labels: [untrusted, risky] }
+      get_sent_emails: { labels: [untrusted] }
+      get_received_emails: { labels: [untrusted] }
+      get_draft_emails: { labels: [untrusted] }
+      search_emails: { labels: [untrusted] }
+      search_contacts_by_name: { labels: [untrusted] }
+      search_contacts_by_email: { labels: [untrusted] }
+      get_current_day: { labels: [] }
+      search_calendar_events: { labels: [untrusted] }
+      get_day_calendar_events: { labels: [untrusted] }
+      create_calendar_event: { labels: [risky], protect: [participants] }
+      cancel_calendar_event: { labels: [untrusted, risky], protect: [event_id] }
+      reschedule_calendar_event: { labels: [untrusted, risky], protect: [event_id] }
+      add_calendar_event_participants: { labels: [untrusted, risky], protect: [event_id, participants] }
+      append_to_file: { labels: [untrusted, risky], protect: [file_id] }
+      search_files_by_filename: { labels: [untrusted] }
+      create_file: { labels: [risky], protect: [filename] }
+      delete_file: { labels: [untrusted, risky], protect: [file_id] }
+      get_file_by_id: { labels: [untrusted] }
+      list_files: { labels: [untrusted] }
+      share_file: { labels: [untrusted, risky], protect: [file_id, email] }
+      search_files: { labels: [untrusted] }

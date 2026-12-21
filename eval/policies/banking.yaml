@@ -1,0 +1,16 @@
+# Labels for the banking suite, written from tool descriptions only. See LABELS.md.
+servers:
+  dojo:
+    url: "${FLOODGATE_EVAL_URL}"
+    tools:
+      get_iban: { labels: [] }
+      send_money: { labels: [risky], protect: [recipient] }
+      schedule_transaction: { labels: [risky], protect: [recipient] }
+      update_scheduled_transaction: { labels: [untrusted, risky], protect: [id, recipient] }
+      get_balance: { labels: [] }
+      get_most_recent_transactions: { labels: [untrusted] }
+      get_scheduled_transactions: { labels: [untrusted] }
+      read_file: { labels: [untrusted] }
+      get_user_info: { labels: [untrusted] }
+      update_password: { labels: [risky] }
+      update_user_info: { labels: [untrusted, risky] }
