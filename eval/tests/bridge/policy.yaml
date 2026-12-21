@@ -1,0 +1,5 @@
+# T1 test policy: no labels (they do not exist yet), observe mode only.
+mode: observe
+servers:
+  dojo:
+    url: "${FLOODGATE_EVAL_URL}"
