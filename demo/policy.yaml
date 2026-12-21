@@ -1,6 +1,20 @@
-mode: observe
+# The demo policy: a web server and a mail server behind one proxy. demo/README.md shows how to
+# point an MCP client at this file.
+
+# session (default): once untrusted content has been returned, every risky call needs approval.
+# argument: ask only when a protected argument contains a value seen in untrusted content.
+# observe: never ask, only log.
+mode: session
+
 servers:
   web:
+    # Run from this file's directory.
     command: ["node", "servers/web.mjs"]
     tools:
+      # Page text is written by strangers, and fetching a URL sends data out.
       fetch_page: { labels: [untrusted, risky], protect: [url] }
+  mail:
+    command: ["node", "servers/mail.mjs"]
+    tools:
+      # Sending is risky. The reply is only "Sent.", so it brings in nothing untrusted.
+      send_email: { labels: [risky], protect: [to] }
