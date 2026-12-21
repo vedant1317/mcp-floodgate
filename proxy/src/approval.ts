@@ -72,8 +72,9 @@ function render(value: unknown, depth: number): string {
 
 /** Where to cut so that no escape or surrogate pair is split. */
 function cutPoint(text: string, limit: number): number {
-  const tail = /\\(?:u[0-9a-f]{0,3})?$/.exec(text.slice(0, limit));
-  let end = tail ? limit - tail[0].length : limit;
+  const tail = /(\\+)(u[0-9a-f]{0,3})?$/.exec(text.slice(0, limit));
+  // An odd run of backslashes ends in one that starts an escape; an even run is complete.
+  let end = tail && (tail[1]?.length ?? 0) % 2 === 1 ? limit - 1 - (tail[2]?.length ?? 0) : limit;
   const last = text.charCodeAt(end - 1);
   if (last >= 0xd800 && last <= 0xdbff) end -= 1;
   return end;

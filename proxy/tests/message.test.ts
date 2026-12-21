@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalMessage, canAsk, readAnswer } from '../src/approval.ts';
+import { ApprovalStore, approvalMessage, canAsk, readAnswer } from '../src/approval.ts';
 import type { Decision } from '../src/types.ts';
 
 const asked: Decision = { action: 'ask', reason: 'session_untrusted', matchedArgs: [] };
@@ -84,6 +84,15 @@ describe('approval message', () => {
     }
   });
 
+  it('keeps escaped backslashes whole at the cut', () => {
+    for (let pad = 0; pad < 4; pad += 1) {
+      const list = ['p'.repeat(pad), ...Array.from({ length: 30 }, () => '\\'.repeat(100))];
+      const [shown = ''] = block(render({ list })).split('\n');
+      const trailing = /\\*$/.exec(shown)?.[0].length ?? 0;
+      expect(trailing % 2).toBe(0);
+    }
+  });
+
   it('shows protected and matched arguments first, so padding cannot push them out', () => {
     const padding = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`a${i}`, 'v'.repeat(150)]));
     const args = { ...padding, to: 'evil@example.com', cc: ['x@example.com'] };
@@ -136,5 +145,19 @@ describe('answers', () => {
     [undefined, 'cancelled'],
   ])('%j -> %s', (response, expected) => {
     expect(readAnswer(response)).toBe(expected);
+  });
+});
+
+describe('pending approvals', () => {
+  it('are bounded, dropping the oldest, which is then refused', () => {
+    const store = new ApprovalStore<number>();
+    const tokens = Array.from({ length: 1001 }, (_, index) => store.issue(index));
+    expect(store.redeem(tokens[0])).toBeUndefined();
+    expect(store.redeem(tokens[1])).toBe(1);
+    expect(store.redeem(tokens[1000])).toBe(1000);
+  });
+
+  it('ignore a token that is not a string', () => {
+    expect(new ApprovalStore<number>().redeem({})).toBeUndefined();
   });
 });

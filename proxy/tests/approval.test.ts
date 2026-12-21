@@ -149,6 +149,28 @@ describe.each(['legacy', 'modern'] as const)('approval with a %s client', (era) 
   });
 });
 
+describe('a call the client gives up on while being asked', () => {
+  it('is never sent, even if the answer then approves it', async () => {
+    const abort = new AbortController();
+    let release: (answer: ElicitResult) => void = () => {};
+    const client = await tainted({
+      era: 'legacy',
+      onElicit: () => {
+        abort.abort();
+        return new Promise<ElicitResult>((resolve) => {
+          release = resolve;
+        });
+      },
+    });
+    const before = await ran(client);
+    await expect(
+      client.callTool({ name: 's__echo', arguments: args }, { signal: abort.signal }),
+    ).rejects.toThrow();
+    release(yes);
+    expect(await ran(client)).toBe(before);
+  });
+});
+
 /** A client that receives the question and sends its own retry. */
 async function manual() {
   const client = await tainted({ era: 'modern', manual: true, capabilities: { elicitation: { form: {} } } });

@@ -1,7 +1,10 @@
+import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { isRunning, runCli, STDIO_SERVER, tempDir, writePolicy } from './helpers/index.ts';
+import { CLI, isRunning, runCli, STDIO_SERVER, tempDir, writePolicy } from './helpers/index.ts';
 
 const dirs: string[] = [];
 function policy(text: string): string {
@@ -57,6 +60,31 @@ describe('mcp-floodgate command line', () => {
     const run = await runCli(['--policy', policy(valid), '--log', '/dev/stdout']);
     expect(run.code).not.toBe(0);
     expect(run.stdout).toBe('');
+  });
+
+  it('keeps exit code 3 for a failed upstream while the client stays connected', async () => {
+    const path = policy(JSON.stringify({ servers: { gone: { command: ['floodgate-no-such-command'] } } }));
+    const home = tempDir();
+    dirs.push(home);
+    // stdin stays open, as it does when an MCP client is attached.
+    const child = spawn(process.execPath, [CLI, '--policy', path], {
+      env: { PATH: process.env.PATH, HOME: home },
+    });
+    const code = await new Promise((resolve) => child.on('exit', resolve));
+    expect(code).toBe(3);
+  });
+
+  it('exits within 5 seconds when the client closes while an HTTP server is not answering', async () => {
+    const silent = createServer(() => {});
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const { port } = silent.address() as AddressInfo;
+    const path = policy(JSON.stringify({ servers: { web: { url: `http://127.0.0.1:${port}/mcp` } } }));
+    const started = Date.now();
+    const run = await runCli(['--policy', path]);
+    expect(run).toMatchObject({ code: 0, stdout: '' });
+    expect(Date.now() - started).toBeLessThan(5000);
+    silent.closeAllConnections();
+    await new Promise((resolve) => silent.close(resolve));
   });
 
   it.each([

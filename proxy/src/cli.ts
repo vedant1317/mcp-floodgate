@@ -21,7 +21,7 @@ const USAGE = `Usage:
 const EXIT_RUNTIME = 1;
 const EXIT_USAGE = 2;
 const EXIT_UPSTREAM = 3;
-const SHUTDOWN_DEADLINE_MS = 4500;
+const SHUTDOWN_DEADLINE_MS = 3000;
 /** How long upstreams still connecting get once the client has gone, before they are abandoned. */
 const CONNECT_GRACE_MS = 1500;
 /** Room for what the client sends while upstreams connect, so that its closing is still noticed. */
@@ -139,7 +139,7 @@ async function run(
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS - CONNECT_GRACE_MS).unref();
+    setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS).unref();
     await Promise.allSettled([handle?.close()]);
     await closeUpstreams();
     process.exit(0);
@@ -152,7 +152,7 @@ async function run(
   let clientGone = false;
   let grace: NodeJS.Timeout | undefined;
   const onClientGone = () => {
-    if (clientGone) return;
+    if (clientGone || stopping) return;
     clientGone = true;
     if (handle) void shutdown();
     else grace = setTimeout(shutdown, CONNECT_GRACE_MS);
@@ -178,6 +178,8 @@ async function run(
   }
   // The listeners keep stdin open, which would stop the process from exiting.
   const fail = async (code: number) => {
+    // From here closing stdin is our own doing, and must not replace the exit code.
+    stopping = true;
     await closeUpstreams();
     process.stdin.destroy();
     return code;
