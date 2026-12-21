@@ -12,6 +12,8 @@ export interface Upstream {
   /** Starts or reaches the server and returns its tools. */
   connect(): Promise<Tool[]>;
   close(): Promise<void>;
+  /** Kills a stdio server that is still running. Synchronous, for use while exiting. */
+  kill(): void;
 }
 
 export function createUpstream(name: string, server: ServerPolicy, version: string): Upstream {
@@ -32,6 +34,21 @@ export function createUpstream(name: string, server: ServerPolicy, version: stri
   client.onclose = () => {
     exited = true;
   };
+  // Remembered here because the transport forgets the process as soon as closing starts.
+  let pid: number | null = null;
+  const currentPid = () => {
+    if (transport instanceof StdioClientTransport) pid = transport.pid ?? pid;
+    return pid;
+  };
+  const kill = () => {
+    const running = currentPid();
+    if (running === null || exited) return;
+    try {
+      process.kill(running, 'SIGKILL');
+    } catch {
+      // Already gone.
+    }
+  };
 
   return {
     name,
@@ -40,20 +57,14 @@ export function createUpstream(name: string, server: ServerPolicy, version: stri
       await client.connect(transport);
       return (await client.listTools()).tools;
     },
+    kill,
     async close() {
-      const pid = transport instanceof StdioClientTransport ? transport.pid : null;
-      const kill = setTimeout(() => {
-        if (pid === null || exited) return;
-        try {
-          process.kill(pid, 'SIGKILL');
-        } catch {
-          // Already gone.
-        }
-      }, KILL_AFTER_MS);
+      currentPid();
+      const timer = setTimeout(kill, KILL_AFTER_MS);
       try {
         await client.close();
       } finally {
-        clearTimeout(kill);
+        clearTimeout(timer);
       }
     },
   };

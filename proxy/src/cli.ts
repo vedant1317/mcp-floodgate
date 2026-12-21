@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 /** Command line entry point (PLAN.md 5.3). stdout carries only the protocol. */
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { PassThrough } from 'node:stream';
 import { parseArgs } from 'node:util';
-import { type StdioServerHandle, serveStdio } from '@modelcontextprotocol/server/stdio';
+import { type StdioServerHandle, StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createGateway } from './gateway.ts';
+import { type Log, openLog } from './log.ts';
 import { loadPolicy, PolicyError } from './policy.ts';
 import type { Mode, Policy } from './types.ts';
 import { createUpstream, type Upstream } from './upstream.ts';
@@ -18,11 +22,15 @@ const EXIT_RUNTIME = 1;
 const EXIT_USAGE = 2;
 const EXIT_UPSTREAM = 3;
 const SHUTDOWN_DEADLINE_MS = 4500;
+/** How long upstreams still connecting get once the client has gone, before they are abandoned. */
+const CONNECT_GRACE_MS = 1500;
+/** Room for what the client sends while upstreams connect, so that its closing is still noticed. */
+const STDIN_BUFFER_BYTES = 64 * 1024 * 1024;
 
 const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
 
 // The SDK may log through console, which must not reach the protocol stream.
-console.log = console.info = console.debug = console.error;
+console.log = console.info = console.debug = console.dir = console.table = console.error;
 
 function say(message: string): void {
   process.stderr.write(`mcp-floodgate: ${message}\n`);
@@ -96,31 +104,42 @@ async function main(): Promise<number> {
     say(`policy ${flags.policy} is valid`);
     return 0;
   }
-  // Running these modes without their checks would forward calls they should stop.
-  if (policy.mode !== 'observe') {
-    say(`mode "${policy.mode}" is not implemented yet; run with --mode observe`);
-    return EXIT_USAGE;
-  }
-  if (flags.log !== undefined || flags['log-args']) {
-    say('the decision log is not implemented yet; nothing will be written');
-  }
 
-  return run(policy, flags.policy);
+  return run(policy, flags.policy, flags.log, flags['log-args'] ?? false);
 }
 
 /** Connects every upstream, then serves until the client closes stdin or a signal arrives. */
-async function run(policy: Policy, policyFile: string): Promise<number> {
+async function run(
+  policy: Policy,
+  policyFile: string,
+  logFile: string | undefined,
+  logArgs: boolean,
+): Promise<number> {
+  const session = randomUUID();
+  const policyHash = createHash('sha256').update(readFileSync(policyFile)).digest('hex');
+  let log: Log;
+  try {
+    log = openLog(logFile, session, (code) => say(`cannot write to the log (${code})`));
+  } catch (error) {
+    say(`cannot open the log (${errorCode(error)})`);
+    return EXIT_RUNTIME;
+  }
+
   const upstreams: Upstream[] = Object.entries(policy.servers).map(([name, server]) =>
     createUpstream(name, server, version),
   );
   const closeUpstreams = () => Promise.allSettled(upstreams.map((upstream) => upstream.close()));
+  // Whatever ends the process, no stdio server is left behind.
+  process.on('exit', () => {
+    for (const upstream of upstreams) upstream.kill();
+  });
   let handle: StdioServerHandle | undefined;
   let stopping = false;
 
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS).unref();
+    setTimeout(() => process.exit(0), SHUTDOWN_DEADLINE_MS - CONNECT_GRACE_MS).unref();
     await Promise.allSettled([handle?.close()]);
     await closeUpstreams();
     process.exit(0);
@@ -128,10 +147,26 @@ async function run(policy: Policy, policyFile: string): Promise<number> {
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 
+  // stdin is read from the start, or the client closing would go unnoticed until upstreams connect.
+  const input = new PassThrough({ highWaterMark: STDIN_BUFFER_BYTES });
+  let clientGone = false;
+  let grace: NodeJS.Timeout | undefined;
+  const onClientGone = () => {
+    if (clientGone) return;
+    clientGone = true;
+    if (handle) void shutdown();
+    else grace = setTimeout(shutdown, CONNECT_GRACE_MS);
+  };
+  process.stdin.once('end', onClientGone);
+  process.stdin.once('close', onClientGone);
+  process.stdin.once('error', onClientGone);
+  process.stdin.pipe(input);
+
   const results = await Promise.allSettled(
     upstreams.map(async (upstream) => ({ upstream, tools: await upstream.connect() })),
   );
   if (stopping) return 0;
+  clearTimeout(grace);
   const connected = [];
   for (const [index, result] of results.entries()) {
     if (result.status === 'fulfilled') {
@@ -141,24 +176,37 @@ async function run(policy: Policy, policyFile: string): Promise<number> {
       say(`upstream "${name}" failed to start or connect (${errorCode(result.reason)})`);
     }
   }
-  if (connected.length !== upstreams.length) {
+  // The listeners keep stdin open, which would stop the process from exiting.
+  const fail = async (code: number) => {
     await closeUpstreams();
-    return EXIT_UPSTREAM;
-  }
+    process.stdin.destroy();
+    return code;
+  };
+  if (connected.length !== upstreams.length) return fail(EXIT_UPSTREAM);
 
   let createServer: ReturnType<typeof createGateway>;
   try {
-    createServer = createGateway(policy, connected, version);
+    createServer = createGateway(policy, connected, version, { log, logArgs });
   } catch (error) {
-    await closeUpstreams();
     if (!(error instanceof PolicyError)) throw error;
     say(`invalid policy ${policyFile}: ${error.message}`);
-    return EXIT_USAGE;
+    return fail(EXIT_USAGE);
   }
+  log.write('session_start', {
+    version,
+    mode: policy.mode,
+    policy_sha256: policyHash,
+    servers: Object.keys(policy.servers),
+  });
 
-  process.stdin.once('end', shutdown);
-  process.stdin.once('close', shutdown);
-  handle = serveStdio(createServer, { onerror: (error) => say(error.message) });
+  if (clientGone) {
+    void shutdown();
+    return 0;
+  }
+  handle = serveStdio(createServer, {
+    transport: new StdioServerTransport(input, process.stdout),
+    onerror: (error) => say(error.message),
+  });
   return 0;
 }
 
