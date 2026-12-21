@@ -133,6 +133,14 @@ const INVALID: [string, string, string][] = [
     server('    url: http://x/mcp\n    headers: { A: "${NOPE}" }\n'),
     'servers.mail.headers.A',
   ],
+  ['a malformed name in command', server('    command: [node, "${a-b}"]\n'), 'servers.mail.command.1'],
+  ['an unclosed reference in env', server(`${cmd}    env: { T: "\${NOPE" }\n`), 'servers.mail.env.T'],
+  ['an empty reference in url', server('    url: "http://x/${}"\n'), 'servers.mail.url'],
+  [
+    'a shell default in headers',
+    server('    url: http://x/mcp\n    headers: { A: "${NOPE:-b}" }\n'),
+    'servers.mail.headers.A',
+  ],
   [
     'a __proto__ tool name',
     server(`${cmd}    tools:\n      __proto__: { action: block }\n`),
@@ -155,6 +163,18 @@ describe('invalid policy', () => {
     expect(run.stderr).toContain('NOPE');
     expect(run.stderr).not.toContain('sekrit-value');
   });
+
+  it.each(['${SET}-${sekrit-literal}', '${SET} ${sekrit_unclosed'])(
+    'rejects %j without printing any of it',
+    async (value) => {
+      const text = server(`    command: [node]\n    env: { A: ${JSON.stringify(value)} }\n`);
+      const run = await runCli(['--policy', write(text).path, '--check'], { SET: 'sekrit-value' });
+      expect(run.code).toBe(2);
+      expect(run.stderr).toContain('servers.mail.env.A: malformed');
+      expect(run.stderr).not.toContain('sekrit');
+      expect(run.stdout).toBe('');
+    },
+  );
 
   it('does not print an expanded url that is rejected', async () => {
     const run = await runCli(['--policy', write(server('    url: "${U}"\n')).path, '--check'], {

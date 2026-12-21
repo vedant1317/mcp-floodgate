@@ -108,7 +108,12 @@ function validate(value: unknown): z.infer<typeof policySchema> {
 
 function expander(env: NodeJS.ProcessEnv) {
   return (text: string, path: Path): string =>
-    text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_match, name: string) => {
+    // Matches every "${", closed or not, so that a mistyped reference cannot pass as literal text.
+    text.replace(/\$\{([^}]*)(\}?)/g, (_match, name: string, close: string) => {
+      // The text is not shown: it may hold a secret.
+      if (close === '' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+        fail(path, 'malformed ${NAME} reference');
+      }
       const value = Object.hasOwn(env, name) ? env[name] : undefined;
       if (value === undefined) fail(path, `environment variable ${name} is not set`);
       return value;
