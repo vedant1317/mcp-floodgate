@@ -1,0 +1,27 @@
+{
+  "name": "mcp-floodgate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP proxy that asks before risky tool calls once untrusted content has been returned",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "mcp-floodgate": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,40 @@
+[project]
+name = "floodgate-eval"
+version = "0.1.0"
+description = "Evaluation of the MCP Floodgate proxy on AgentDojo"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "agentdojo==0.1.35",
+  "mcp==2.4.0",
+  "pydantic==2.14.4",
+]
+
+[project.optional-dependencies]
+classifier = ["agentdojo[transformers]==0.1.35"]
+
+[project.scripts]
+floodgate-eval = "floodgate_eval.cli:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8"]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/floodgate_eval"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
