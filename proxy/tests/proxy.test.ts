@@ -3,7 +3,15 @@ import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type HttpUpstream, startHttpUpstream } from './helpers/http-upstream.ts';
-import { runCli, STDIO_SERVER, startProxy, tempDir, writePolicy } from './helpers/index.ts';
+import {
+  isRunning,
+  runCli,
+  STDIO_SERVER,
+  startProxy,
+  tempDir,
+  textOf,
+  writePolicy,
+} from './helpers/index.ts';
 
 const KEY = 'mcp-floodgate/decision';
 const forwarded = { v: 1, outcome: 'forwarded', action: 'allow', reason: 'observe_mode', approval: 'none' };
@@ -28,11 +36,6 @@ function policy() {
       remote: { url: '${REMOTE_URL}', headers: { Authorization: 'Bearer ${PROXY_TOKEN}' } },
     },
   };
-}
-
-function textOf(result: { content: unknown }): string {
-  const [first] = result.content as { type: string; text: string }[];
-  return first?.text ?? '';
 }
 
 describe.each(['legacy', 'modern'] as const)('proxy with a %s client', (era) => {
@@ -66,7 +69,7 @@ describe.each(['legacy', 'modern'] as const)('proxy with a %s client', (era) => 
     const names = tools.map((tool) => tool.name);
     expect(names).toContain('local__echo');
     expect(names).toContain('remote__echo');
-    expect(names).toHaveLength(10);
+    expect(names).toHaveLength(14);
     const echo = tools.find((tool) => tool.name === 'remote__echo');
     expect(echo?.description).toBe('Returns its arguments');
     expect(echo?.inputSchema.properties).toHaveProperty('text');
@@ -92,7 +95,7 @@ describe.each(['legacy', 'modern'] as const)('proxy with a %s client', (era) => 
   it('keeps error results and marks them forwarded', async () => {
     const result = await client.callTool({ name: 'remote__fail' });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toBe('it failed');
+    expect(textOf(result)).toContain('it failed');
     expect(result._meta?.[KEY]).toEqual(forwarded);
   });
 
@@ -188,12 +191,3 @@ describe('proxy lifecycle', () => {
     rmSync(written.dir, { recursive: true, force: true });
   });
 });
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
