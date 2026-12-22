@@ -20,7 +20,11 @@ classifier = ["agentdojo[transformers]==0.1.35"]
 floodgate-eval = "floodgate_eval.cli:main"
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.8"]
+dev = [
+    "pytest==9.2.0",
+    "pyyaml==6.0.5",
+    "ruff==0.17.8",
+]
 
 [build-system]
 requires = ["hatchling==1.33.0"]
