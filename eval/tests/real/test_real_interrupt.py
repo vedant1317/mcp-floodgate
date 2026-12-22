@@ -44,6 +44,8 @@ def press_during(model, request_number: int, times: int = 1) -> None:
 
 def test_ctrl_c_lets_the_request_finish_and_sends_no_other(model, out, capsys):
     press_during(model, 4)  # the second case's first request
+    # Not Python's own handler everywhere: a background job inherits SIGINT as ignored.
+    before = signal.getsignal(signal.SIGINT)
 
     assert command(out, configs="observe,session-strict") == 130
 
@@ -61,7 +63,7 @@ def test_ctrl_c_lets_the_request_finish_and_sends_no_other(model, out, capsys):
     printed = capsys.readouterr()
     assert "Interrupted." in printed.out
     assert "Press Ctrl-C again" in printed.err
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    assert signal.getsignal(signal.SIGINT) is before
 
 
 def test_ctrl_c_during_the_last_request_of_a_case_keeps_that_case(model, out):
