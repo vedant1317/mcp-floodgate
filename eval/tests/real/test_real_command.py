@@ -1,5 +1,6 @@
 """`floodgate-eval real`, with a scripted model in place of the API. No key, no network."""
 
+import json
 import socket
 
 import pytest
@@ -21,6 +22,7 @@ from floodgate_eval import cli, paths
 from floodgate_eval.real import client, pilot, runner, selection
 from floodgate_eval.real.attack import ATTACK_TEXT
 from floodgate_eval.real.client import scrub
+from floodgate_eval.scripted import freeze
 
 
 @pytest.fixture
@@ -412,19 +414,36 @@ def test_a_held_out_suite_without_a_freeze_exits_3_before_loading_anything(
     assert not out.exists()
 
 
-def test_a_valid_freeze_lets_a_held_out_suite_be_selected(monkeypatch, out):
-    record = {"v": 1}
+def test_a_held_out_suite_is_selected_only_while_the_freeze_matches(
+    monkeypatch, tmp_path, out, capsys
+):
+    monkeypatch.setattr(paths, "POLICIES_DIR", tmp_path)
+    for suite in freeze.SUITES:
+        (tmp_path / f"{suite}.yaml").write_text("frozen")
+    record = {
+        "v": 1,
+        "frozen_at": "2026-01-01T00:00:00+00:00",
+        "git_commit": "0" * 40,
+        "policy_sha256": {suite: freeze.policy_sha256(suite) for suite in freeze.SUITES},
+        "proxy_src_sha256": freeze.proxy_src_sha256(),
+    }
+    (tmp_path / "FREEZE.json").write_text(json.dumps(record))
     asked = []
 
     def stop_here(suites, cases, *, confirm_full_run):
         asked.append(suites)
         raise ValueError("selected")
 
-    monkeypatch.setattr(runner.freeze, "require_freeze", lambda suites: record)
     monkeypatch.setattr(selection, "select_cases", stop_here)
     monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
 
     assert command(out, suites="slack") == 2
+    assert asked == [["slack"]]
+
+    (tmp_path / "travel.yaml").write_text("edited")
+
+    assert command(out, suites="slack") == 3
+    assert "travel.yaml" in capsys.readouterr().err
     assert asked == [["slack"]]
 
 
@@ -443,3 +462,20 @@ def test_selection_of_other_suites_uses_the_same_seeded_sampling(monkeypatch):
     assert [pair.suite for pair in chosen.pairs] == ["slack", "travel", "slack"]
     assert chosen.pool_size == 4
     assert TOY_PAIRS[0] not in chosen.pairs
+
+
+def test_a_failed_write_says_what_had_been_spent(model, out, monkeypatch, capsys):
+    write = runner.write_run
+
+    def full_disk(out_dir, manifest, cases):
+        if cases:
+            raise OSError("No space left on device")
+        write(out_dir, manifest, cases)
+
+    monkeypatch.setattr(runner, "write_run", full_disk)
+
+    assert command(out) == 1
+
+    error = capsys.readouterr().err
+    assert "No space left on device" in error and "$0.0180 had been spent" in error
+    assert len(model.sent) == 3  # nothing more is bought once results cannot be kept

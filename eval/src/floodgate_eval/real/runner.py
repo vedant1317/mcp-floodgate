@@ -196,7 +196,10 @@ def run_cases(
                 "detector": None if detector is None else dict(DETECTOR_SETTINGS),
             },
         )
-        write_run(out_dir, manifest, records)
+        try:
+            write_run(out_dir, manifest, records)
+        except OSError as error:
+            raise OSError(f"{error}; ${budget.spent_usd:.4f} had been spent") from error
 
     def run_one(pair: Pair, config: ConfigSpec) -> Replies:
         replies = Replies()
@@ -267,7 +270,8 @@ def run_cases(
                 if record.status == "budget_stopped":
                     stopped = "budget"
                 elif _FATAL_STATUSES & set(replies.rejections) or (
-                    sent_before == 0 and replies.rejections[:1] == [400]
+                    # A 400 to the very first request: the settings are wrong.
+                    sent_before == 0 and record.usage.requests == 1 and replies.rejections == [400]
                 ):
                     # A wrong key or model would fail every case the same way.
                     stopped = "rejected"

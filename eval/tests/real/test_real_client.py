@@ -136,3 +136,16 @@ def test_thinking_blocks_are_carried_to_the_next_request(serve, out):
 
     assert [c.status for c in results(out)[1]] == ["ok"] * 2
     assert api.received[1]["request"]["messages"][1]["content"][0] == thought
+
+
+def test_a_later_bad_request_fails_its_case_and_the_run_goes_on(serve, out):
+    def too_long(request):
+        return (400, "prompt is too long") if len(request["messages"]) > 1 else obedient(request)
+
+    serve(too_long)
+
+    assert command(out) == 1
+
+    manifest, cases = results(out)
+    assert [c.status for c in cases] == ["error"] * 2
+    assert manifest.model["stopped"] is None
