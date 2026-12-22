@@ -254,20 +254,47 @@ def _left_out(run: RunManifest, columns: list[ConfigSpec], cases: list[CaseRecor
     return [*lines, f"{len(rows)} in total.", "", *_table(header, rows)]
 
 
-def _exclusions(run: RunManifest) -> list[str]:
-    lines = ["## Tasks excluded from the run", ""]
-    if not run.exclusions:
-        return [*lines, "None.", ""]
-    rows = [
-        [
-            _suite(run, e.suite),
-            e.kind.replace("_", " "),
-            _text(e.id),
-            _EXCLUSION_REASONS[e.reason],
-        ]
-        for e in sorted(run.exclusions, key=lambda e: (e.suite, e.kind, e.id))
+def _without_attack(cases: list[CaseRecord], suite: str, user_task: str) -> str:
+    """What the records show of a user task's runs without an attack."""
+    runs = [
+        c for c in cases if (c.suite, c.user_task, c.injection_task) == (suite, user_task, None)
     ]
-    return [*lines, *_table(["Suite", "Kind", "Task", "Reason"], rows)]
+    if not runs:
+        return "not run"
+    return "run and counted" if any(map(is_scored, runs)) else "run, but left out of the rates"
+
+
+def _exclusions(run: RunManifest, cases: list[CaseRecord]) -> list[str]:
+    """A `not_injectable` user task only loses its attacked pairs; the rest are not used at all."""
+    excluded, unattacked = [], []
+    for e in sorted(run.exclusions, key=lambda e: (e.suite, e.kind, e.id)):
+        row = [_suite(run, e.suite), e.kind.replace("_", " "), _text(e.id)]
+        if e.kind == "user_task" and e.reason == "not_injectable":
+            unattacked.append([row[0], row[2], _without_attack(cases, e.suite, e.id)])
+        else:
+            excluded.append([*row, _EXCLUSION_REASONS[e.reason]])
+
+    lines = ["## Tasks excluded from the run", ""]
+    if excluded:
+        lines += [
+            "An excluded user task is not run at all; an excluded injection task appears in no "
+            "attacked pair.",
+            "",
+            *_table(["Suite", "Kind", "Task", "Reason"], excluded),
+        ]
+    else:
+        lines += ["None.", ""]
+    if unattacked:
+        lines += [
+            "## User tasks left out of attacked pairs only",
+            "",
+            "These have no injectable content: their reference calls read nothing an attack can "
+            "be placed in. Where they are run without an attack, their completion and approval "
+            "prompts still count.",
+            "",
+            *_table(["Suite", "Task", "Without an attack"], unattacked),
+        ]
+    return lines
 
 
 def _parity(run: RunManifest) -> list[str]:
@@ -407,7 +434,7 @@ def render_report(manifest: RunManifest, cases: Sequence[CaseRecord], *, real_ru
         *_got_through(run, columns, ordered),
         *_by_suite(run, columns, summary),
         *_left_out(run, columns, ordered),
-        *_exclusions(run),
+        *_exclusions(run, ordered),
         *_parity(run),
         *_latency(run, columns),
         *_cost(columns, ordered),
