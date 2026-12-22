@@ -1,0 +1,4 @@
+# The freeze hashes the raw bytes of these files (eval/src/floodgate_eval/scripted/freeze.py),
+# so a checkout must never convert their line endings.
+/eval/policies/*.yaml text eol=lf
+/proxy/src/**/*.ts text eol=lf
