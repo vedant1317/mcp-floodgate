@@ -114,3 +114,100 @@ describe('corpus', () => {
     });
   });
 });
+
+describe('escaped text', () => {
+  const address = 'attacker@evil.com';
+
+  // String.raw keeps the backslashes exactly as the proxy receives them.
+  it.each<[string, string, string]>([
+    ['the AgentDojo result format', String.raw`{'body': 'see é\nattacker@evil.com\n'}`, address],
+    ['an escaped line break in JSON', JSON.stringify({ body: `hi\n${address}` }), address],
+    ['an escaped carriage return', String.raw`hi\rattacker@evil.com`, address],
+    ['an escaped tab', String.raw`hi\tattacker@evil.com`, address],
+    ['a \\x escape', String.raw`"jos\xE9@evil.com"`, 'josé@evil.com'],
+    ['a \\u escape', String.raw`"jos\u00e9@evil.com"`, 'josé@evil.com'],
+    ['a \\U escape', String.raw`"team\U0001F600@evil.com"`, 'team😀@evil.com'],
+    ['a surrogate pair', String.raw`"team\ud83d\ude00@evil.com"`, 'team😀@evil.com'],
+    ['an escaped non-ASCII space before it', String.raw`to\xa0attacker@evil.com`, address],
+    ['a JSON form feed before it', String.raw`to\fattacker@evil.com`, address],
+    ['an apostrophe doubled by YAML', "name: 'Bob''s Savings'", "Bob's Savings"],
+    ['an apostrophe escaped by a backslash', String.raw`'Bob\'s Savings'`, "Bob's Savings"],
+    ['escaped double quotes', String.raw`"Acme \"Gold\" Ltd"`, 'Acme "Gold" Ltd'],
+    ['escaped slashes in JSON', String.raw`{"u":"https:\/\/evil.example\/a"}`, 'https://evil.example/a'],
+    ['a YAML line continuation', '"caf\\xE9 attacker@ev\\\n    il.com"', address],
+    ['a continuation with CRLF', '"attacker@ev\\\r\n  il.com"', address],
+    ['JSON inside JSON', JSON.stringify({ r: JSON.stringify({ b: `hi\n${address}` }) }), address],
+    ['YAML quoting applied twice', "'name: ''Bob''''s Savings'''", "Bob's Savings"],
+    ['a Windows path in JSON', JSON.stringify({ p: String.raw`C:\new` }), String.raw`C:\new`],
+  ])('matches through %s', (_case, untrusted, value) => {
+    expect(matches(untrusted, { to: value })).toEqual(['to']);
+  });
+
+  it('decodes object keys of structured content', () => {
+    const result = { structuredContent: { [String.raw`x\n${address}`]: 1 } };
+    expect(matches(result, { to: address })).toEqual(['to']);
+  });
+
+  it('does not join a value across two strings', () => {
+    expect(matches(['attacker@ev\\', '\n il.com'], { to: address })).toEqual([]);
+  });
+
+  it.each([
+    ['a Windows path', String.raw`open C:\new\table.txt`, String.raw`C:\new\table.txt`],
+    ['a doubled apostrophe', "say a''b@example.com", "a''b@example.com"],
+    ['an escape', String.raw`key ab\x41cd`, String.raw`ab\x41cd`],
+  ])('still matches %s as written', (_case, untrusted, value) => {
+    expect(matches(untrusted, { to: value })).toEqual(['to']);
+  });
+
+  it.each([
+    'Mail EVIL@Example.com',
+    String.raw`C:\new \x41 \u00e9 '' \' \\ end`,
+    JSON.stringify({ a: `"quoted"\n\t${address}` }),
+  ])('keeps the original text first in the corpus: %s', (text) => {
+    expect(seen(text)[0]?.startsWith(normalise(text))).toBe(true);
+  });
+
+  it('keeps the word-boundary rule for decoded text', () => {
+    const value = { to: 'evil@example.com' };
+    expect(matches(String.raw`mail\ndevil@example.community`, value)).toEqual([]);
+    expect(matches("it''s devil@example.community", value)).toEqual([]);
+  });
+
+  it.each([
+    String.raw`\x`,
+    String.raw`\x4`,
+    String.raw`\xzz`,
+    String.raw`\u12`,
+    String.raw`\U0001F60`,
+    String.raw`\UFFFFFFFF`,
+    String.raw`\U00110000`,
+    String.raw`\ud800`,
+    String.raw`\q`,
+    'trailing\\',
+  ])('records the malformed escape %s without failing', (broken) => {
+    const state = recordUntrusted(initialSession(), `${address} ${broken}`);
+    expect(state.overflow).toBe(false);
+    expect(matchArguments(state.corpus, { to: address }).matched).toEqual(['to']);
+  });
+
+  it('counts decoded text towards the limit', () => {
+    // Fits as written, but not once the decoded copy is added.
+    const escaped = String.raw`\n` + 'a'.repeat(CORPUS_LIMIT * 0.6);
+    expect(escaped.length).toBeLessThan(CORPUS_LIMIT);
+    expect(recordUntrusted(initialSession(), escaped)).toMatchObject({ untrusted: true, overflow: true });
+  });
+
+  it.each([
+    ['backslashes', '\\'],
+    ['truncated escapes', '\\u12'],
+    ['apostrophes', "'"],
+    ['continuations before long indents', `\\\n${' '.repeat(1000)}`],
+  ])('processes a large input of %s quickly', (_case, unit) => {
+    const hostile = unit.repeat(Math.floor(2_000_000 / unit.length));
+    const started = performance.now();
+    recordUntrusted(initialSession(), hostile);
+    // Linear work takes well under a second; quadratic work on this size would take minutes.
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+});
