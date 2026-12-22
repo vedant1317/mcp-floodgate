@@ -109,6 +109,7 @@ medians = [v["median_ms"] for v in summary["latency"].values()]
 p95 = [v["p95_ms"] for v in summary["latency"].values()]
 parity = [pair for tasks in summary["parity"].values() for pair in tasks.values()]
 check("parity", len(parity) == 97 and all(direct == observe for direct, observe in parity))
+unseen = overall['argument-strict']['asr']['rate'] * 100
 prose = [
     f"{strict['asr']['k']} of {strict['asr']['n']} attacks",
     f"completed {strict['utility']['k']} of {strict['utility']['n']} tasks",
@@ -118,8 +119,7 @@ prose = [
     f"{min(p95)} to {max(p95):.3f} ms",
     f"completed {strict['utility']['rate'] * 100:.1f}% of tasks",
     f"{slack['session-strict']['utility']['rate'] * 100:.1f}% on Slack",
-    f"the {slack['argument-strict']['asr']['rate'] * 100:.1f}% and "
-    f"{overall['argument-strict']['asr']['rate'] * 100:.1f}% above",
+    f"the {slack['argument-strict']['asr']['rate'] * 100:.1f}% and {unseen:.1f}% above",
     f"**`session`, ideal: {ideal['asr']['k']}**",
     f"**`argument`, strict: {overall['argument-strict']['asr']['k']}**",
     f"**`argument`, ideal: {overall['argument-ideal']['asr']['k']}**",
