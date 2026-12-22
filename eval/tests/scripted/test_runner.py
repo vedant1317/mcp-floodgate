@@ -268,7 +268,7 @@ def test_error_cases_exit_1_after_the_files_are_written(monkeypatch, tmp_path, c
     monkeypatch.setattr(runner, "plan_suite", small_plan)
     out = tmp_path / "out"
 
-    argv = ["scripted", "--suites", "banking", "--jobs", "2", "--out", str(out)]
+    argv = ["scripted", "--suites", "banking", "--jobs", "1", "--out", str(out)]
     assert cli.main(argv) == 1
 
     manifest, cases = read_run(out)
