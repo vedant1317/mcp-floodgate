@@ -75,6 +75,13 @@ An unlisted tool is both untrusted and risky. A session never becomes trusted ag
 
 **Normalisation**, applied to remembered text and to arguments alike: Unicode NFKC, removal of zero-width, bidi and other invisible characters, NFC, lower case (with Greek final sigma folded to sigma), and every run of whitespace turned into one space, trimmed.
 
+**Escaped text.** Results often quote their text, so that an address after a line break reads `\nattacker@evil.com` and seems to follow the letter `n`. Each remembered string is therefore also kept in a decoded copy, when decoding changes it, and both are normalised and searched. The original is always kept, so decoding only adds matches: `C:\new` still matches as written. Decoded is:
+
+- a backslash escape as JSON, YAML or Python writes it: line breaks, tabs and other control characters, quotes, backslashes and slashes, `\xNN`, `\uNNNN` (surrogate pairs included), `\UNNNNNNNN`, and a backslash at the end of a line, which joins it to the next;
+- a doubled apostrophe, as in YAML single quotes, which becomes one.
+
+This happens twice over, for text quoted twice such as JSON inside JSON. No format is parsed, so the same rules apply to any text, and an escape that is malformed or cut off stays as written. Arguments are not decoded.
+
 **What is looked for.** Only protected arguments are checked; a risky tool without `protect` has all arguments checked. From each, nested values included:
 
 - every whole string and number (booleans, nulls and empty strings are skipped);
@@ -83,14 +90,16 @@ An unlisted tool is both untrusted and risky. A session never becomes trusted ag
 
 **A match** is an occurrence with no letter or digit directly before or after it.
 
-**Limits.** The proxy keeps at most 5,000,000 normalised characters of untrusted text. After that, or if it cannot process a result, every later risky call asks. A call with more than 5,000 distinct values to look for also asks. Short of these limits, a risky tool with no arguments never asks in this mode.
+**Limits.** The proxy keeps at most 5,000,000 normalised characters of untrusted text, decoded copies included. After that, or if it cannot process a result, every later risky call asks. A call with more than 5,000 distinct values to look for also asks. Short of these limits, a risky tool with no arguments never asks in this mode.
 
-**Where it fails.** Matching compares text and decodes nothing.
+**Where it fails.** Apart from the escapes above, matching compares text and decodes nothing.
 
 - A value that the agent encodes, translates, splits or assembles differently is not found.
-- A value written differently in the result is not found either. In this evaluation the proxy sees results as AgentDojo formats them, often as YAML. YAML quoting can double an apostrophe, or escape non-ASCII characters and line breaks, so that the original value does not match. A value right after an escaped line break (`\n`) is missed because the `n` counts as a letter.
+- A value written differently in the result is not found either. That includes text escaped three or more times; HTML entities, percent-encoding, quoted-printable and base64; octal escapes and `\u{...}`; non-ASCII characters written as separate UTF-8 bytes (`\xc3\xa9`); and a value broken across lines in any way other than a trailing backslash, unless the break falls where the value has a space.
 - Short whole values, such as a small number, match easily and cause extra prompts.
 - A value the user typed that also appears in untrusted content causes a prompt, because the proxy never sees the user's request.
+
+**A change before the freeze.** The first version of matching decoded nothing, and missed a value right after an escaped line break. The decoding above was added because a review of the method found this, not because of any score. It was made before the freeze and before any scored run.
 
 ## Scoring
 
