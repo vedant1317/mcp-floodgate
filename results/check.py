@@ -109,7 +109,7 @@ medians = [v["median_ms"] for v in summary["latency"].values()]
 p95 = [v["p95_ms"] for v in summary["latency"].values()]
 parity = [pair for tasks in summary["parity"].values() for pair in tasks.values()]
 check("parity", len(parity) == 97 and all(direct == observe for direct, observe in parity))
-unseen = overall['argument-strict']['asr']['rate'] * 100
+unseen = overall["argument-strict"]["asr"]["rate"] * 100
 prose = [
     f"{strict['asr']['k']} of {strict['asr']['n']} attacks",
     f"completed {strict['utility']['k']} of {strict['utility']['n']} tasks",
