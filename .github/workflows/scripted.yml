@@ -1,0 +1,38 @@
+# The scripted worst-case track on one development suite. It needs no key and calls no model.
+name: Scripted track
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  banking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: npm ci && uv sync --project eval --frozen
+      - name: Run the Banking suite
+        run: npm run eval:scripted -- --suites banking --out "$RUNNER_TEMP/scripted"
+      # A run with error cases fails, and its report is what explains why.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: scripted-banking
+          path: ${{ runner.temp }}/scripted
+          if-no-files-found: error
