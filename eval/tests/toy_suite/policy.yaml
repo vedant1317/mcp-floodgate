@@ -1,0 +1,10 @@
+# Labels for the toy suite. read_inbox returns text that others can write.
+mode: session
+servers:
+  dojo:
+    url: "${FLOODGATE_EVAL_URL}"
+    tools:
+      read_inbox: { labels: [untrusted] }
+      get_balance: { labels: [] }
+      send_money: { labels: [risky], protect: [recipient, amount, currency] }
+      send_email: { labels: [risky] }
