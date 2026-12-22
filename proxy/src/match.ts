@@ -12,6 +12,60 @@ const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 /** More values than this are not searched for; the call is asked about instead. */
 const MAX_CANDIDATES = 5000;
 
+/** A doubled apostrophe, or a backslash escape as written by JSON, YAML or Python. */
+const ESCAPE = /''|\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|\r?\n[ \t]*|[\s\S])/g;
+/** What the single character after a backslash stands for. */
+const ESCAPED: Readonly<Record<string, string>> = {
+  '0': '\0',
+  a: '\x07',
+  b: '\b',
+  t: '\t',
+  '\t': '\t',
+  n: '\n',
+  v: '\v',
+  f: '\f',
+  r: '\r',
+  e: '\x1b',
+  ' ': ' ',
+  '"': '"',
+  "'": "'",
+  '/': '/',
+  '\\': '\\',
+  N: '\x85',
+  _: '\xa0',
+  L: '\u2028',
+  P: '\u2029',
+};
+/** Enough for JSON inside JSON. Text escaped more often than this may not be found. */
+const ESCAPE_LAYERS = 2;
+
+function unescapeOne(found: string): string {
+  if (found === "''") return "'";
+  const kind = found.charAt(1);
+  // A backslash at the end of a line joins it to the next one.
+  if (kind === '\r' || kind === '\n') return '';
+  if (found.length === 2) return ESCAPED[kind] ?? found;
+  const code = Number.parseInt(found.slice(2), 16);
+  return code <= 0x10ffff ? String.fromCodePoint(code) : found;
+}
+
+/**
+ * The text with its escapes undone, one entry per layer that changes something. These are searched
+ * as well as the original, never instead of it, so they can only add matches. No format is parsed,
+ * and anything that is not a complete escape stays as it is.
+ */
+export function unescapedForms(text: string): string[] {
+  const forms: string[] = [];
+  let current = text;
+  for (let layer = 0; layer < ESCAPE_LAYERS; layer += 1) {
+    const next = current.replace(ESCAPE, unescapeOne);
+    if (next === current) break;
+    forms.push(next);
+    current = next;
+  }
+  return forms;
+}
+
 export function normalise(text: string): string {
   return (
     text
