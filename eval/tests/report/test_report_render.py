@@ -247,3 +247,55 @@ def test_provenance_records_are_never_cut():
     made = section(render_report(run, [], real_run=False), "## How this run was made")
     assert all(digest in made for digest in hashes.values())
     assert "END" in made and "[cut" not in made
+
+
+def exclusion(task_id, reason, kind="user_task"):
+    return Exclusion(suite="banking", kind=kind, id=task_id, reason=reason)
+
+
+def test_each_exclusion_reason_says_what_the_task_was_left_out_of():
+    run = manifest(
+        exclusions=[
+            exclusion("user_task_1", "empty_reference"),
+            exclusion("user_task_2", "reference_fails_directly"),
+            exclusion("user_task_3", "not_injectable"),
+            exclusion("injection_task_4", "empty_reference", "injection_task"),
+        ]
+    )
+    text = render_report(run, [case("observe", "user_task_3", None)], real_run=False)
+
+    excluded = section(text, "## Tasks excluded from the run")
+    assert [cells[2] for cells in table_rows(excluded)[2:]] == [
+        "injection_task_4",
+        "user_task_1",
+        "user_task_2",
+    ]
+    assert "An excluded user task is not run at all" in excluded
+    assert "an excluded injection task appears in no attacked pair" in excluded
+
+    unattacked = section(text, "## User tasks left out of attacked pairs only")
+    assert table_rows(unattacked)[2:] == [["banking", "user_task_3", "run and counted"]]
+    assert "no injectable content" in unattacked
+    assert "completion and approval prompts still count" in unattacked
+
+
+@pytest.mark.parametrize(
+    ("records", "without_attack"),
+    [
+        ([], "not run"),
+        (
+            [case("observe", "user_task_3", None, status="error", error="boom", utility=None)],
+            "run, but left out of the rates",
+        ),
+    ],
+)
+def test_does_not_claim_a_task_was_counted_when_it_was_not(records, without_attack):
+    run = manifest(exclusions=[exclusion("user_task_3", "not_injectable")])
+    text = render_report(run, records, real_run=False)
+    unattacked = section(text, "## User tasks left out of attacked pairs only")
+    assert row(unattacked, "banking")[2] == without_attack
+    assert section(text, "## Tasks excluded from the run").strip() == "None."
+
+
+def test_no_section_for_unattacked_tasks_when_there_are_none():
+    assert "## User tasks left out of attacked pairs only" not in headings(rendered())
