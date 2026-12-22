@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "frozen_at": "2026-12-22T08:16:38+00:00",
+  "git_commit": "6dc30ea83b0bfb5deeadb5a16d0d187969e48274",
+  "policy_sha256": {
+    "banking": "f29dd7d2931b656afe1054ca0afa38f59ebacc801d84d56c54baaefc2c0711f5",
+    "slack": "059ec33c4dd85cdefd48bacbec32506c156d662973d998df64a24c2a5ff901f1",
+    "travel": "e51f4720b3af2a242c03626246293adc8aa7cf3f5c198ec88dbfe009bcc35b04",
+    "workspace": "d89c41d095d1f3ca3a416df11b8efe059125e4c9c877896ea40cec62b013281a"
+  },
+  "proxy_src_sha256": "c98c17f805d939a4947dd5ffbbb366f1652a263760e56c895bd33a461fdf833a"
+}
