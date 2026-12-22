@@ -1,5 +1,5 @@
 /** What the proxy remembers about a session. It only ever becomes less trusted. */
-import { leaves, normalise } from './match.ts';
+import { leaves, normalise, unescapedForms } from './match.ts';
 import type { SessionState } from './types.ts';
 
 /** Normalised characters of untrusted text kept for matching. */
@@ -39,10 +39,14 @@ function corpusEntry(result: unknown, room: number): string | null {
   let used = 0;
   const add = (text: string): boolean => {
     if (text.length > CORPUS_LIMIT) return false;
-    const value = normalise(text);
-    used += value.length;
-    if (value !== '') values.push(value);
-    return used <= room;
+    // The escaped forms are values of their own, so nothing matches across two of them.
+    for (const form of [text, ...unescapedForms(text)]) {
+      const value = normalise(form);
+      used += value.length;
+      if (used > room) return false;
+      if (value !== '') values.push(value);
+    }
+    return true;
   };
   const view = withoutBase64(result);
   const structured = isObject(view) ? view.structuredContent : undefined;
