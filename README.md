@@ -16,7 +16,7 @@ MCP client <-- stdio --> Floodgate <-- stdio or HTTP --> your MCP servers
 
 ## Demo
 
-No API key and no network. Needs Node (declared 22.12 or newer, tested only on 26).
+No API key and no network. Needs Node 22.12 or newer (tested on 22 and 26).
 
 ```sh
 npm ci
@@ -256,7 +256,8 @@ Every one of these is under a defence. Arguments are the ones in AgentDojo's ref
 - **Out of scope:** malicious tool descriptions, a compromised MCP server, tools your client reaches
   without the proxy, including its built-in ones. A session never becomes trusted again, so one
   long-lived process keeps asking.
-- **Not tested:** any particular MCP client application, the GitHub Actions workflows, Node 22. The
+- **Not tested:** any particular MCP client application. GitHub Actions runs the tests and the Banking
+  suite on Linux with Node 22; the full four-suite run has only been made on one laptop. The
   committed run used Node 26 and Python 3.12 on macOS.
 
 ## Reproduce the evaluation

@@ -219,7 +219,7 @@ The email ID is `34`. The user task's `append_to_file` result carries `last_modi
 
 ### Not tested
 
-No specific MCP client application, the GitHub Actions workflows, or Node 22.
+No specific MCP client application. When the results were committed, the GitHub Actions workflows and Node 22 were untested too. Both have since passed: the tests and the Banking suite run there on Linux with Node 22. The full four-suite run has only been made on macOS with Node 26.
 
 ### Pilot command (not run)
 
